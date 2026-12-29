@@ -597,3 +597,199 @@
         width: 100%;
     }
 }
+
+/* FIXED GAME NOTIFICATIONS */
+.game-message {
+    position: fixed !important;
+    top: 20px !important;
+    left: 270px !important;
+    right: 20px !important;
+    z-index: 99999 !important;
+    max-width: 650px;
+    margin: 0 auto !important;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 17px 20px;
+    border-radius: 13px;
+    background: #151c19;
+    border: 1px solid #34443b;
+    box-shadow: 0 15px 45px rgba(0, 0, 0, .45);
+}
+
+.game-message.success {
+    border-left: 4px solid #55d6a0;
+}
+
+.game-message.error {
+    border-left: 4px solid #ff626f;
+}
+
+.game-message.warning {
+    border-left: 4px solid #ffbd69;
+}
+
+.game-message.info {
+    border-left: 4px solid #8c63ff;
+}
+
+.game-message-content {
+    flex: 1;
+}
+
+.game-message-content p {
+    margin: 5px 0 0;
+    color: #b9c1bb;
+}
+
+.game-message-icon {
+    font-size: 22px;
+}
+
+.game-message-close {
+    color: white;
+    background: transparent;
+    border: none;
+    font-size: 24px;
+    cursor: pointer;
+}
+
+@media (max-width: 600px) {
+    .game-message {
+        left: 15px !important;
+        right: 15px !important;
+        top: 12px !important;
+    }
+}
+
+/* MODERN CONFIRMATION MODAL */
+
+.game-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(3, 8, 6, 0.82);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    animation: confirmFadeIn 0.2s ease;
+}
+
+.game-confirm-modal {
+    width: 100%;
+    max-width: 460px;
+    padding: 32px;
+    border-radius: 20px;
+    background: linear-gradient(145deg, #151e19, #0e1411);
+    border: 1px solid #2b3b32;
+    box-shadow: 0 25px 80px rgba(0, 0, 0, 0.65);
+    text-align: center;
+    animation: confirmSlideUp 0.25s ease;
+}
+
+.game-confirm-icon {
+    width: 58px;
+    height: 58px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 18px;
+    background: rgba(85, 214, 160, 0.12);
+    border: 1px solid rgba(85, 214, 160, 0.25);
+    color: #55d6a0;
+    font-size: 28px;
+    font-weight: 800;
+}
+
+.game-confirm-modal h2 {
+    margin: 0 0 12px;
+    color: #f2f7f3;
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 23px;
+    font-weight: 700;
+}
+
+.game-confirm-modal p {
+    margin: 0;
+    color: #aebbb2;
+    font-size: 14px;
+    line-height: 1.75;
+}
+
+.game-confirm-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 28px;
+}
+
+.game-confirm-actions button {
+    flex: 1;
+    min-height: 46px;
+    border-radius: 11px;
+    font-weight: 700;
+    transition: all 0.2s ease;
+}
+
+.game-confirm-actions .details-primary-button {
+    background: #55d6a0;
+    color: #07130d;
+    border: none;
+}
+
+.game-confirm-actions .details-primary-button:hover {
+    background: #70e8b5;
+    transform: translateY(-2px);
+}
+
+.game-confirm-actions .details-secondary-button {
+    background: #1a241e;
+    color: #d5ded8;
+    border: 1px solid #34443b;
+}
+
+.game-confirm-actions .details-secondary-button:hover {
+    background: #26352c;
+    border-color: #55d6a0;
+}
+
+.game-confirm-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+}
+
+@keyframes confirmFadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes confirmSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(15px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (max-width: 500px) {
+    .game-confirm-modal {
+        padding: 25px 20px;
+    }
+
+    .game-confirm-actions {
+        flex-direction: column-reverse;
+    }
+}

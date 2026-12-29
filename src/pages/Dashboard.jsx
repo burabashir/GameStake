@@ -3,7 +3,8 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useChallenges } from "../context/ChallengeContext";
 import { useAuth } from "../context/AuthContext";
-import "../App.css";
+import Controller3D from "../components/Controller3D";
+import "../styles/Dashboard.css";
 
 const games = ["All Games", "eFootball", "EA FC", "PUBG", "Call of Duty"];
 
@@ -44,7 +45,7 @@ function Dashboard() {
     );
 
     return (
-        <>
+        <div className="dashboard-page">
             <div className="welcome-row">
                 <div>
                     <div className="eyebrow">
@@ -79,7 +80,11 @@ function Dashboard() {
 
                 <div className="hero-art">
                     <div className="hero-circle"></div>
-                    <div className="controller">🎮</div>
+
+                    <div className="hero-glow"></div>
+
+                    <Controller3D />
+
                     <div className="hero-caption">
                         01 <span>COMPETE WITHOUT LIMITS</span>
                     </div>
@@ -325,7 +330,7 @@ function Dashboard() {
                     </div>
                 </div>
             )}
-        </>
+        </div>
     );
 }
 

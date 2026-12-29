@@ -21,7 +21,6 @@ export function ChallengeProvider({ children }) {
     const [error, setError] = useState("");
 
     async function loadChallenges() {
-        setLoadingChallenges(true);
         setError("");
 
         const { data, error } = await supabase
@@ -36,6 +35,8 @@ export function ChallengeProvider({ children }) {
                 created_at,
                 creator_team,
                 opponent_team,
+                creator_efootball_username,
+                opponent_efootball_username,
                 creator_confirmed,
                 opponent_confirmed,
                 details_locked,
@@ -53,8 +54,8 @@ export function ChallengeProvider({ children }) {
                 result_analysis_status,
                 detected_creator_team,
                 detected_opponent_team,
-                detected_creator_score,
-                detected_opponent_score,
+                creator_score,
+                opponent_score,
                 winner_id,
                 result_analysis_error,
                 creator:profiles!challenges_creator_profile_fkey(username),
@@ -72,15 +73,23 @@ export function ChallengeProvider({ children }) {
             id: item.id,
             creatorId: item.creator_id,
             opponentId: item.opponent_id,
+
             game: item.game,
             player: item.creator?.username || "Player",
             opponent: item.opponent?.username || null,
+
             amount: Number(item.amount),
             status: item.status,
             createdAt: item.created_at,
 
             creatorTeam: item.creator_team || "",
             opponentTeam: item.opponent_team || "",
+
+            creatorEfootballUsername:
+                item.creator_efootball_username || "",
+
+            opponentEfootballUsername:
+                item.opponent_efootball_username || "",
 
             creatorConfirmed: item.creator_confirmed,
             opponentConfirmed: item.opponent_confirmed,
@@ -94,8 +103,12 @@ export function ChallengeProvider({ children }) {
 
             matchDeadline: item.match_deadline,
 
-            creatorExtensionApproved: item.creator_extension_approved,
-            opponentExtensionApproved: item.opponent_extension_approved,
+            creatorExtensionApproved:
+                item.creator_extension_approved,
+
+            opponentExtensionApproved:
+                item.opponent_extension_approved,
+
             extensionUsed: item.extension_used,
 
             screenshotUrl: item.screenshot_url,
@@ -103,10 +116,17 @@ export function ChallengeProvider({ children }) {
             screenshotSubmittedBy: item.screenshot_submitted_by,
 
             resultAnalysisStatus: item.result_analysis_status,
+
             detectedCreatorTeam: item.detected_creator_team,
             detectedOpponentTeam: item.detected_opponent_team,
-            detectedCreatorScore: item.detected_creator_score,
-            detectedOpponentScore: item.detected_opponent_score,
+
+            // These now match the actual database columns.
+            detectedCreatorScore: item.creator_score,
+            detectedOpponentScore: item.opponent_score,
+
+            creatorScore: item.creator_score,
+            opponentScore: item.opponent_score,
+
             winnerId: item.winner_id,
             resultAnalysisError: item.result_analysis_error,
         }));
@@ -116,16 +136,26 @@ export function ChallengeProvider({ children }) {
     }
 
     useEffect(() => {
+        setLoadingChallenges(true);
         loadChallenges();
 
         const channel = supabase
-            .channel("challenges-changes")
+            .channel("challenges-and-profiles-changes")
             .on(
                 "postgres_changes",
                 {
                     event: "*",
                     schema: "public",
                     table: "challenges",
+                },
+                () => loadChallenges()
+            )
+            .on(
+                "postgres_changes",
+                {
+                    event: "UPDATE",
+                    schema: "public",
+                    table: "profiles",
                 },
                 () => loadChallenges()
             )
@@ -146,10 +176,31 @@ export function ChallengeProvider({ children }) {
 
         const creatorTeam = cleanText(challenge?.creatorTeam);
 
+        const creatorEfootballUsername = cleanText(
+            challenge?.creatorEfootballUsername
+        );
+
         if (!creatorTeam) {
             return {
                 success: false,
                 message: "Please enter your team name.",
+            };
+        }
+
+        if (challenge.game === "eFootball" && !creatorEfootballUsername) {
+            return {
+                success: false,
+                message: "Please enter your exact eFootball username.",
+            };
+        }
+
+        if (
+            creatorEfootballUsername.length > 50 ||
+            creatorTeam.length > 50
+        ) {
+            return {
+                success: false,
+                message: "Username and team name cannot exceed 50 characters.",
             };
         }
 
@@ -178,6 +229,12 @@ export function ChallengeProvider({ children }) {
                 game: challenge.game,
                 amount: Number(challenge.amount),
                 creator_team: creatorTeam,
+
+                creator_efootball_username:
+                    challenge.game === "eFootball"
+                        ? creatorEfootballUsername
+                        : null,
+
                 match_scheduled_at: matchDateTime.toISOString(),
                 creator_confirmed: true,
                 opponent_confirmed: false,
@@ -201,7 +258,11 @@ export function ChallengeProvider({ children }) {
         };
     }
 
-    async function joinChallenge(id, opponentTeam) {
+    async function joinChallenge(
+        id,
+        opponentTeam,
+        opponentEfootballUsername = ""
+    ) {
         if (!user) {
             return {
                 success: false,
@@ -210,6 +271,7 @@ export function ChallengeProvider({ children }) {
         }
 
         const teamName = cleanText(opponentTeam);
+        const efootballUsername = cleanText(opponentEfootballUsername);
 
         if (!teamName) {
             return {
@@ -225,9 +287,39 @@ export function ChallengeProvider({ children }) {
             };
         }
 
+        const selectedChallenge = challenges.find(
+            (item) => String(item.id) === String(id)
+        );
+
+        if (!selectedChallenge) {
+            return {
+                success: false,
+                message: "Challenge not found. Please refresh and try again.",
+            };
+        }
+
+        const isEfootball = selectedChallenge.game === "eFootball";
+
+        if (isEfootball && !efootballUsername) {
+            return {
+                success: false,
+                message: "Please enter your exact eFootball username.",
+            };
+        }
+
+        if (efootballUsername.length > 50) {
+            return {
+                success: false,
+                message: "eFootball username cannot exceed 50 characters.",
+            };
+        }
+
         const { data, error } = await supabase.rpc("join_challenge", {
             p_challenge_id: id,
             p_opponent_team: teamName,
+            p_opponent_efootball_username: isEfootball
+                ? efootballUsername
+                : null,
         });
 
         if (error) {

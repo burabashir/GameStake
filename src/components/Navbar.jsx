@@ -1,15 +1,65 @@
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { supabase } from "../lib/supabaseClient";
 import "../styles/Navbar.css";
 
 function Navbar({ activePage, user, loading, onLogout }) {
     const navigate = useNavigate();
+    const [username, setUsername] = useState("Player");
 
-    const username =
-        user?.user_metadata?.username ||
-        user?.email?.split("@")[0] ||
-        "Player";
+    useEffect(() => {
+        if (!user?.id) {
+            setUsername("Player");
+            return;
+        }
+
+        let active = true;
+
+        async function loadUsername() {
+            const { data, error } = await supabase
+                .from("profiles")
+                .select("username")
+                .eq("id", user.id)
+                .maybeSingle();
+
+            if (!active) return;
+
+            if (!error && data?.username) {
+                setUsername(data.username);
+            } else {
+                setUsername(
+                    "Player"
+                );
+            }
+        }
+
+        loadUsername();
+
+        // Listen for profile username changes.
+        const channel = supabase
+            .channel(`navbar-profile-${user.id}`)
+            .on(
+                "postgres_changes",
+                {
+                    event: "UPDATE",
+                    schema: "public",
+                    table: "profiles",
+                    filter: `id=eq.${user.id}`,
+                },
+                (payload) => {
+                    if (active && payload.new?.username) {
+                        setUsername(payload.new.username);
+                    }
+                }
+            )
+            .subscribe();
+
+        return () => {
+            active = false;
+            supabase.removeChannel(channel);
+        };
+    }, [user?.id, user?.email]);
 
     return (
         <header className="topbar">

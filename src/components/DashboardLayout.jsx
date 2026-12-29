@@ -6,6 +6,7 @@ import { supabase } from "../lib/supabaseClient";
 
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
 
 import "../App.css";
 
@@ -59,6 +60,8 @@ function DashboardLayout() {
                 <section className="content">
                     <Outlet />
                 </section>
+
+                <Footer />
             </main>
         </div>
     );

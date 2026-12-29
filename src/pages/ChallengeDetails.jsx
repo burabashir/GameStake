@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useChallenges } from "../context/ChallengeContext";
 import { useAuth } from "../context/AuthContext";
@@ -15,7 +15,6 @@ function ChallengeDetails() {
     const {
         challenges,
         joinChallenge,
-        requestMatchExtension,
         loadingChallenges,
     } = useChallenges();
 
@@ -24,9 +23,65 @@ function ChallengeDetails() {
     const [joining, setJoining] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [showJoinForm, setShowJoinForm] = useState(false);
+
     const [opponentTeam, setOpponentTeam] = useState("");
+    const [opponentEfootballUsername, setOpponentEfootballUsername] = useState("");
+
     const [screenshot, setScreenshot] = useState(null);
     const [analysisResult, setAnalysisResult] = useState(null);
+
+    // In-app notification
+    const [notice, setNotice] = useState(null);
+
+    // In-app confirmation modal
+    const [confirmation, setConfirmation] = useState(null);
+
+    const showNotice = (type, message) => {
+        setNotice({ type, message });
+
+        setTimeout(() => {
+            document.getElementById("notice-scroll-trigger")?.click();
+        }, 150);
+    };
+
+    useEffect(() => {
+        if (!notice) return;
+
+        const timer = setTimeout(() => {
+            window.scrollTo(0, 0);
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [notice]);
+
+    const closeNotice = () => {
+        setNotice(null);
+    };
+
+    const askConfirmation = (message, action) => {
+        window.scrollTo({
+            top: 0,
+            left: 0,
+            behavior: "smooth"
+        });
+
+        setConfirmation({ message, action });
+    };
+
+    const closeConfirmation = () => {
+        if (!joining && !submitting) {
+            setConfirmation(null);
+        }
+    };
+
+    const handleConfirmation = async () => {
+        if (!confirmation) return;
+
+        const action = confirmation.action;
+        setConfirmation(null);
+
+        await action();
+    };
 
     const challenge = challenges.find(
         (item) => item.id === Number(id)
@@ -49,12 +104,14 @@ function ChallengeDetails() {
                 <div className="details-empty">
                     <h2>Account required</h2>
                     <p>You must sign in to view and join challenges.</p>
+
                     <button
                         className="details-primary-button"
                         onClick={() => navigate("/login")}
                     >
                         Sign In
                     </button>
+
                     <button
                         className="details-secondary-button"
                         onClick={() => navigate("/register")}
@@ -71,6 +128,7 @@ function ChallengeDetails() {
             <div className="page-container">
                 <div className="details-empty">
                     <h2>Challenge not found</h2>
+
                     <button
                         className="details-primary-button"
                         onClick={() => navigate("/challenges")}
@@ -86,6 +144,7 @@ function ChallengeDetails() {
     const isOpponent = challenge.opponentId === user.id;
     const isMatched = challenge.status === "Matched";
     const isParticipant = isCreator || isOpponent;
+    const isEfootball = challenge.game === "eFootball";
 
     const hasSubmittedScreenshot = Boolean(
         challenge.winnerId ||
@@ -109,67 +168,75 @@ function ChallengeDetails() {
         })
         : "Not available";
 
-    async function handleJoin(e) {
-        e.preventDefault();
+    // --------------------------------------------------
+    // JOIN CHALLENGE
+    // --------------------------------------------------
 
-        if (!opponentTeam.trim()) {
-            alert("Please enter your team name.");
-            return;
-        }
-
-        const confirmed = window.confirm(
-            "By joining, you accept the displayed match date, time and entry amount. Continue?"
-        );
-
-        if (!confirmed) return;
-
+    async function performJoin() {
         setJoining(true);
 
         try {
             const result = await joinChallenge(
                 challenge.id,
-                opponentTeam.trim()
+                opponentTeam.trim(),
+                isEfootball ? opponentEfootballUsername.trim() : ""
             );
 
             if (!result.success) {
-                alert(result.message || "Could not join challenge.");
+                showNotice(
+                    "error",
+                    result.message || "Could not join challenge."
+                );
                 return;
             }
 
-            alert(result.message);
+            showNotice(
+                "success",
+                result.message || "You have successfully joined the challenge."
+            );
+
             setShowJoinForm(false);
             setOpponentTeam("");
+            setOpponentEfootballUsername("");
+
         } catch (error) {
-            alert(error.message || "Could not join challenge.");
+            showNotice(
+                "error",
+                error.message || "Could not join challenge."
+            );
         } finally {
             setJoining(false);
         }
     }
 
-    async function handleScreenshotSubmit(e) {
+    function handleJoin(e) {
         e.preventDefault();
 
-        if (!screenshot) {
-            alert("Please select your match screenshot.");
+        if (!opponentTeam.trim()) {
+            showNotice("error", "Please enter your team name.");
             return;
         }
 
-        if (!screenshot.type.startsWith("image/")) {
-            alert("Please select an image file.");
+        if (isEfootball && !opponentEfootballUsername.trim()) {
+            showNotice(
+                "error",
+                "Please enter your exact eFootball username."
+            );
             return;
         }
 
-        if (screenshot.size > 5 * 1024 * 1024) {
-            alert("Screenshot must not exceed 5 MB.");
-            return;
-        }
+        const message = isEfootball
+            ? "Make sure your eFootball username and team name are correct. Your username must match the match-history screenshot character by character, including uppercase and lowercase letters, numbers and special characters. Continue?"
+            : "By joining, you accept the displayed match date, time and entry amount. Continue?";
 
-        const confirmed = window.confirm(
-            "Submit this screenshot for automatic match-result analysis?"
-        );
+        askConfirmation(message, performJoin);
+    }
 
-        if (!confirmed) return;
+    // --------------------------------------------------
+    // SCREENSHOT SUBMISSION
+    // --------------------------------------------------
 
+    async function performScreenshotSubmit() {
         setSubmitting(true);
         setAnalysisResult(null);
 
@@ -210,24 +277,69 @@ function ChallengeDetails() {
 
             if (!data || !data.success) {
                 throw new Error(
-                    data?.error || "Screenshot analysis could not be completed."
+                    data?.error ||
+                    "Screenshot analysis could not be completed."
                 );
             }
 
             setAnalysisResult(data);
             setScreenshot(null);
 
-            alert(data.message || "Screenshot analysis completed.");
+            if (data.status === "Verified") {
+                showNotice(
+                    "success",
+                    data.message || "Match result successfully verified."
+                );
+            } else {
+                showNotice(
+                    "warning",
+                    data.message || "Screenshot needs further review. No winner has been declared."
+                );
+            }
+
         } catch (error) {
             console.error("Screenshot submission error:", error);
 
-            alert(
-                error.message ||
-                "Could not submit screenshot. Please try again."
+            showNotice(
+                "error",
+                error.message || "Could not submit screenshot. Please try again."
             );
         } finally {
             setSubmitting(false);
         }
+    }
+
+    function handleScreenshotSubmit(e) {
+        e.preventDefault();
+
+        if (!screenshot) {
+            showNotice(
+                "error",
+                "Please select your match screenshot."
+            );
+            return;
+        }
+
+        if (!["image/jpeg", "image/png", "image/webp"].includes(screenshot.type)) {
+            showNotice(
+                "error",
+                "Please select a JPG, PNG or WEBP image."
+            );
+            return;
+        }
+
+        if (screenshot.size > 5 * 1024 * 1024) {
+            showNotice(
+                "error",
+                "Screenshot must not exceed 5 MB."
+            );
+            return;
+        }
+
+        askConfirmation(
+            "Submit this single eFootball match-history screenshot for automatic verification? It must clearly show both players' exact usernames and the final score.",
+            performScreenshotSubmit
+        );
     }
 
     const resultStatus =
@@ -235,6 +347,104 @@ function ChallengeDetails() {
 
     return (
         <div className="page-container modern-details-page">
+
+            <button
+                id="notice-scroll-trigger"
+                type="button"
+                onClick={() => window.scrollTo({
+                    top: 0,
+                    left: 0,
+                    behavior: "smooth"
+                })}
+                style={{ display: "none" }}
+            />
+
+            {/* IN-APP NOTIFICATION */}
+            {notice && (
+                <div
+                    className={`game-message ${notice.type}`}
+                    role={notice.type === "error" ? "alert" : "status"}
+                >
+                    <div className="game-message-icon">
+                        {notice.type === "success" && "✓"}
+                        {notice.type === "error" && "!"}
+                        {notice.type === "warning" && "⚠"}
+                        {notice.type === "info" && "i"}
+                    </div>
+
+                    <div className="game-message-content">
+                        <strong>
+                            {notice.type === "success"
+                                ? "Success"
+                                : notice.type === "error"
+                                    ? "Something went wrong"
+                                    : notice.type === "warning"
+                                        ? "Attention"
+                                        : "Information"}
+                        </strong>
+
+                        <p>{notice.message}</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        className="game-message-close"
+                        onClick={closeNotice}
+                        aria-label="Close notification"
+                    >
+                        ×
+                    </button>
+                </div>
+            )}
+
+            {/* IN-APP CONFIRMATION MODAL */}
+            {confirmation && (
+                <div
+                    className="game-confirm-overlay"
+                    onMouseDown={(e) => {
+                        if (e.target === e.currentTarget) {
+                            closeConfirmation();
+                        }
+                    }}
+                >
+                    <div
+                        className="game-confirm-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="game-confirm-title"
+                    >
+                        <div className="game-confirm-icon">?</div>
+
+                        <h2 id="game-confirm-title">
+                            Confirm action
+                        </h2>
+
+                        <p>{confirmation.message}</p>
+
+                        <div className="game-confirm-actions">
+                            <button
+                                type="button"
+                                className="details-secondary-button"
+                                onClick={closeConfirmation}
+                                disabled={joining || submitting}
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="button"
+                                className="details-primary-button"
+                                onClick={handleConfirmation}
+                                disabled={joining || submitting}
+                            >
+                                {joining || submitting
+                                    ? "Please wait..."
+                                    : "Continue"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <button
                 className="details-back-button"
@@ -257,8 +467,7 @@ function ChallengeDetails() {
                     </p>
                 </div>
 
-                <span className={`details-status ${isMatched ? "matched" : "open"
-                    }`}>
+                <span className={`details-status ${isMatched ? "matched" : "open"}`}>
                     <span>●</span> {challenge.status}
                 </span>
             </div>
@@ -302,6 +511,13 @@ function ChallengeDetails() {
                         <span>CHALLENGE CREATOR</span>
                         <h3>{challenge.player || "Player"}</h3>
                         <p>{challenge.creatorTeam || "Team not provided"}</p>
+
+                        {isEfootball && (
+                            <p>
+                                eFootball ID:{" "}
+                                {challenge.creatorEfootballUsername || "Not provided"}
+                            </p>
+                        )}
                     </div>
 
                     <div className="details-versus-label">VS</div>
@@ -310,11 +526,19 @@ function ChallengeDetails() {
                         <div className="details-player-icon opponent-icon">2</div>
                         <span>OPPONENT</span>
                         <h3>{challenge.opponent || "Waiting for player"}</h3>
+
                         <p>
                             {isMatched
                                 ? challenge.opponentTeam || "Team not provided"
                                 : "Waiting to join"}
                         </p>
+
+                        {isEfootball && isMatched && (
+                            <p>
+                                eFootball ID:{" "}
+                                {challenge.opponentEfootballUsername || "Not provided"}
+                            </p>
+                        )}
                     </div>
                 </div>
 
@@ -346,9 +570,10 @@ function ChallengeDetails() {
                     {!showJoinForm ? (
                         <>
                             <p>
-                                Enter your team name and join this challenge.
-                                By joining, you accept the displayed match
-                                schedule and entry amount.
+                                Enter your team name
+                                {isEfootball ? " and exact eFootball username" : ""}
+                                {" "}to join this challenge. By joining, you accept
+                                the displayed match schedule and entry amount.
                             </p>
 
                             <button
@@ -363,9 +588,47 @@ function ChallengeDetails() {
                         <form
                             className="details-form"
                             onSubmit={handleJoin}
+                            noValidate
                         >
+                            {isEfootball && (
+                                <>
+                                    <label htmlFor="opponent-efootball-username">
+                                        Your exact eFootball username
+                                    </label>
+
+                                    <input
+                                        id="opponent-efootball-username"
+                                        type="text"
+                                        placeholder="Enter your exact in-game username"
+                                        value={opponentEfootballUsername}
+                                        onChange={(e) =>
+                                            setOpponentEfootballUsername(e.target.value)
+                                        }
+                                        maxLength={50}
+                                        autoComplete="off"
+                                        autoCapitalize="none"
+                                        spellCheck={false}
+                                    />
+
+                                    <div className="result-info-panel">
+                                        <div className="result-info-icon">!</div>
+                                        <div>
+                                            <h3>Username accuracy is important</h3>
+                                            <p>
+                                                Enter your eFootball username exactly
+                                                as it appears in the game. Every
+                                                character matters, including
+                                                capitalization, numbers and symbols.
+                                                Incorrect or unclear usernames may
+                                                cause verification to fail.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+
                             <label htmlFor="opponent-team">
-                                Your eFootball team name
+                                Your {isEfootball ? "eFootball " : ""}team name
                             </label>
 
                             <input
@@ -375,7 +638,6 @@ function ChallengeDetails() {
                                 value={opponentTeam}
                                 onChange={(e) => setOpponentTeam(e.target.value)}
                                 maxLength={50}
-                                required
                             />
 
                             <div className="details-form-actions">
@@ -393,6 +655,7 @@ function ChallengeDetails() {
                                     onClick={() => {
                                         setShowJoinForm(false);
                                         setOpponentTeam("");
+                                        setOpponentEfootballUsername("");
                                     }}
                                     disabled={joining}
                                 >
@@ -427,8 +690,7 @@ function ChallengeDetails() {
                             </div>
 
                             {resultStatus && (
-                                <span className={`result-status-badge ${resultStatus.toLowerCase()
-                                    }`}>
+                                <span className={`result-status-badge ${resultStatus.toLowerCase()}`}>
                                     {resultStatus}
                                 </span>
                             )}
@@ -458,30 +720,35 @@ function ChallengeDetails() {
                                 <div className="screenshot-upload-panel">
                                     <div className="upload-icon">↑</div>
                                     <h3>Upload your match screenshot</h3>
+
                                     <p>
-                                        After playing, submit a clear screenshot
-                                        showing both team names and the final score.
+                                        Submit one clear screenshot from your
+                                        eFootball match history. It must show both
+                                        players' exact usernames and the final score.
+                                        The usernames must match the details entered
+                                        when creating or joining the challenge,
+                                        character by character.
                                     </p>
 
                                     <form
                                         className="details-form"
                                         onSubmit={handleScreenshotSubmit}
+                                        noValidate
                                     >
                                         <label htmlFor="match-screenshot">
-                                            Select match screenshot
+                                            Select match-history screenshot
                                         </label>
 
                                         <input
                                             id="match-screenshot"
                                             type="file"
-                                            accept="image/*"
+                                            accept="image/jpeg,image/png,image/webp"
                                             onChange={(e) =>
                                                 setScreenshot(
                                                     e.target.files?.[0] || null
                                                 )
                                             }
                                             disabled={submitting}
-                                            required
                                         />
 
                                         {screenshot && (
@@ -501,7 +768,7 @@ function ChallengeDetails() {
                                         </button>
 
                                         <small>
-                                            Image files only. Maximum size: 5 MB.
+                                            One image only. Maximum size: 5 MB.
                                         </small>
                                     </form>
                                 </div>
@@ -527,7 +794,7 @@ function ChallengeDetails() {
                                     {resultStatus || "Pending"}
                                 </p>
 
-                                {(resultStatus === "Processing") && (
+                                {resultStatus === "Processing" && (
                                     <p>
                                         Your screenshot is being analysed.
                                         Please wait.

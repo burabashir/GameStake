@@ -15,6 +15,8 @@ import Settings from "./pages/Settings";
 import MatchHistory from "./pages/MatchHistory";
 
 import DashboardLayout from "./components/DashboardLayout";
+import Footer from "./components/Footer";
+
 import { ChallengeProvider } from "./context/ChallengeContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 
@@ -32,14 +34,25 @@ function ProtectedRoute() {
   return <Outlet />;
 }
 
+function PublicLayout() {
+  return (
+    <>
+      <Outlet />
+      <Footer />
+    </>
+  );
+}
+
 function App() {
   return (
     <AuthProvider>
       <ChallengeProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            <Route element={<PublicLayout />}>
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+            </Route>
 
             <Route element={<DashboardLayout />}>
               <Route

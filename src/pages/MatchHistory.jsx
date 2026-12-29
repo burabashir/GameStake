@@ -12,9 +12,11 @@ function MatchHistory() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        async function loadHistory() {
-            if (!user) return;
+        if (!user?.id) return;
 
+        let active = true;
+
+        async function loadHistory() {
             setLoadingHistory(true);
             setError("");
 
@@ -46,6 +48,8 @@ function MatchHistory() {
                     profiles = profileData || [];
                 }
 
+                if (!active) return;
+
                 const formattedMatches = (data || []).map(match => {
                     const opponent = profiles.find(
                         profile => profile.id === match.opponent_id
@@ -60,14 +64,39 @@ function MatchHistory() {
                 setMatches(formattedMatches);
             } catch (err) {
                 console.error("Match history error:", err);
-                setError("Could not load your match history. Please try again.");
+
+                if (active) {
+                    setError(
+                        "Could not load your match history. Please try again."
+                    );
+                }
             } finally {
-                setLoadingHistory(false);
+                if (active) setLoadingHistory(false);
             }
         }
 
         loadHistory();
-    }, [user]);
+
+        const channel = supabase
+            .channel(`match-history-profiles-${user.id}`)
+            .on(
+                "postgres_changes",
+                {
+                    event: "UPDATE",
+                    schema: "public",
+                    table: "profiles",
+                },
+                () => {
+                    loadHistory();
+                }
+            )
+            .subscribe();
+
+        return () => {
+            active = false;
+            supabase.removeChannel(channel);
+        };
+    }, [user?.id]);
 
     const wins = matches.filter(match => match.result === "Won").length;
     const losses = matches.filter(match => match.result === "Lost").length;

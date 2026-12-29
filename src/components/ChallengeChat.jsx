@@ -21,7 +21,7 @@ function ChallengeChat({ challengeId }) {
 
         let active = true;
 
-        async function loadChat() {
+        async function loadUsernames() {
             const { data: challenge, error: challengeError } =
                 await supabase
                     .from("challenges")
@@ -38,19 +38,18 @@ function ChallengeChat({ challengeId }) {
 
             if (challengeError) {
                 setError(challengeError.message);
-                setLoading(false);
                 return;
             }
 
-            const names = {
+            setUsernames({
                 [challenge.creator_id]:
                     challenge.creator?.username || "Creator",
                 [challenge.opponent_id]:
                     challenge.opponent?.username || "Opponent",
-            };
+            });
+        }
 
-            setUsernames(names);
-
+        async function loadMessages() {
             const { data, error: messageError } = await supabase
                 .from("challenge_messages")
                 .select("*")
@@ -66,6 +65,11 @@ function ChallengeChat({ challengeId }) {
             }
 
             setLoading(false);
+        }
+
+        async function loadChat() {
+            await loadUsernames();
+            if (active) await loadMessages();
         }
 
         loadChat();
@@ -92,6 +96,17 @@ function ChallengeChat({ challengeId }) {
 
                         return [...previous, payload.new];
                     });
+                }
+            )
+            .on(
+                "postgres_changes",
+                {
+                    event: "UPDATE",
+                    schema: "public",
+                    table: "profiles",
+                },
+                () => {
+                    loadUsernames();
                 }
             )
             .subscribe();
